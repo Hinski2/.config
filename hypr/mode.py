@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Przełącza tryb GPU dla hyprland.lua (nvidia / intel).
+"""Przełącza tryb dla hyprland.lua (nvidia / intel / desktop2).
 
 Config Lua sam wybiera sekcje na podstawie pliku ~/.config/hypr/mode,
 więc ten skrypt tylko zapisuje tryb i przeładowuje Hyprlanda.
@@ -13,6 +13,8 @@ from enum import Enum
 class Mode(Enum):
     NVIDIA = "nvidia"
     INTEL = "intel"
+    DESKTOP2 = "desktop2"
+    # TODO: DESKTOP1, GAME, PRESENT (dopisz też wpis w MODES w hyprland.lua)
 
 
 CONFIG_DIR = os.path.dirname(os.path.abspath(__file__))

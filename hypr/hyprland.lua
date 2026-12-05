@@ -1,41 +1,70 @@
 -- ~/.config/hypr/hyprland.lua
 -- Przepisane z hyprland.conf (hyprlang) na Lua API (Hyprland >= 0.55).
--- Tryb GPU (nvidia/intel) czytany jest z pliku ~/.config/hypr/mode,
--- który ustawia mode.py — config nie jest już generowany.
+-- Tryb czytany jest z pliku ~/.config/hypr/mode (ustawia go mode.py).
+-- Nowy tryb = nowy wpis w tabeli MODES poniżej (+ nazwa w mode.py).
 
 ---------------------
----- TRYB (GPU) -----
+---- TRYBY ----------
 ---------------------
+
+local MODES = {
+    -- laptop + monitor 4K nad HDMI
+    nvidia = {
+        gpu = "nvidia",
+        monitors = {
+            { output = "eDP-1",    mode = "1920x1080@165", position = "3840x1300", scale = 1 },
+            { output = "HDMI-A-1", mode = "3840x2160@60",  position = "0x0",       scale = 1 },
+            -- pivot:
+            -- { output = "HDMI-A-1", mode = "preferred", position = "-1080x-2350", scale = 1, transform = 1 },
+        },
+        workspaces = { ["1"] = "HDMI-A-1", ["2"] = "eDP-1", ["3"] = "eDP-1" },
+    },
+
+    -- laptop na iGPU + projektor
+    intel = {
+        gpu = "intel",
+        monitors = {
+            { output = "eDP-2",    mode = "1920x1080@165", position = "auto", scale = 1 },
+            { output = "HDMI-A-1", mode = "preferred",     position = "auto", scale = 1 },
+        },
+        focus_monitor_binds = true,
+    },
+
+    -- biurko: lewy monitor pionowo (HDMI), prawy 165 Hz (USB-C), panel laptopa wyłączony
+    desktop2 = {
+        gpu = "nvidia",
+        monitors = {
+            { output = "HDMI-A-1", mode = "3840x2160@60",     position = "0x0",       scale = 1, transform = 1 },
+            { output = "DP-1",     mode = "3840x2160@164.99", position = "2160x1000", scale = 1 },
+            { output = "eDP-1",    disabled = true },
+        },
+    },
+
+    -- TODO: desktop1, game, present — dopisz tutaj, gdy odtworzysz ich ustawienia
+}
+
+local DEFAULT_MODE = "desktop2"
 
 local function read_mode()
     local cfg = os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")
     local f = io.open(cfg .. "/hypr/mode", "r")
-    if not f then return "nvidia" end
-    local m = (f:read("*l") or ""):match("^%s*(%a+)%s*$")
+    if not f then return DEFAULT_MODE end
+    local m = (f:read("*l") or ""):match("^%s*([%w_]+)%s*$")
     f:close()
-    if m == "intel" or m == "nvidia" then return m end
-    return "nvidia"
+    if m and MODES[m] then return m end
+    return DEFAULT_MODE
 end
 
-local MODE = read_mode()
-local NVIDIA = (MODE == "nvidia")
+local MODE_NAME = read_mode()
+local MODE = MODES[MODE_NAME]
+local NVIDIA = (MODE.gpu == "nvidia")
 
 ------------------
 ---- MONITORY ----
 ------------------
 
-if NVIDIA then
-    -- laptop
-    hl.monitor({ output = "eDP-1",    mode = "1920x1080@165", position = "3840x1300", scale = 1 })
-    -- główny monitor
-    hl.monitor({ output = "HDMI-A-1", mode = "3840x2160@60",  position = "0x0",       scale = 1 })
-    -- pivot:
-    -- hl.monitor({ output = "HDMI-A-1", mode = "preferred", position = "-1080x-2350", scale = 1, transform = 1 })
-else
-    -- laptop
-    hl.monitor({ output = "eDP-2",    mode = "1920x1080@165", position = "auto", scale = 1 })
-    -- projektor
-    hl.monitor({ output = "HDMI-A-1", mode = "preferred",     position = "auto", scale = 1 })
+for _, m in ipairs(MODE.monitors) do
+    hl.monitor(m)
 end
 
 -------------------------------
@@ -73,10 +102,13 @@ end
 ---- AUTOSTART ----
 -------------------
 
+local WALLPAPER = "~/Pictures/screenshot_1795625964.png"
+-- poprzednia tapeta: "~/Pictures/linus.png"
+
 hl.on("hyprland.start", function()
     hl.exec_cmd("foot")
     hl.exec_cmd("waybar")
-    hl.exec_cmd("swaybg -m fill -i ~/Pictures/linus.png")
+    hl.exec_cmd("swaybg -m fill -i " .. WALLPAPER)
     hl.exec_cmd("blueman-applet")
     hl.exec_cmd("dunst")
     hl.exec_cmd("xdg-desktop-portal-hyprland")
@@ -105,10 +137,10 @@ hl.config({
 
     general = {
         col = {
-            active_border   = "rgba(e9a6ffff)",
+            active_border   = "rgba(000000ff)", -- wcześniej: "rgba(e9a6ffff)"
             inactive_border = "rgba(000000cc)",
         },
-        border_size = 3,
+        border_size = 5,                        -- wcześniej: 3
         gaps_out    = 0,
         gaps_in     = 0,
     },
@@ -159,14 +191,14 @@ hl.animation({ leaf = "workspaces", enabled = true,  speed = 3, bezier = "defaul
 ---- WORKSPACES ---
 -------------------
 
-if NVIDIA then
-    hl.workspace_rule({ workspace = "1", monitor = "HDMI-A-1", persistent = true })
-    hl.workspace_rule({ workspace = "2", monitor = "eDP-1",    persistent = true })
-    hl.workspace_rule({ workspace = "3", monitor = "eDP-1",    persistent = true })
-else
-    hl.workspace_rule({ workspace = "1", persistent = true })
-    hl.workspace_rule({ workspace = "2", persistent = true })
-    hl.workspace_rule({ workspace = "3", persistent = true })
+for i = 1, 3 do
+    local ws = tostring(i)
+    local mon = MODE.workspaces and MODE.workspaces[ws]
+    if mon then
+        hl.workspace_rule({ workspace = ws, monitor = mon, persistent = true })
+    else
+        hl.workspace_rule({ workspace = ws, persistent = true })
+    end
 end
 
 ------------------
@@ -180,9 +212,9 @@ hl.bind(mod .. " + space",  hl.dsp.exec_cmd("wofi --show drun"))
 hl.bind(mod .. " + W",      hl.dsp.window.close())
 hl.bind(mod .. " + M",      hl.dsp.exit())
 hl.bind("CTRL + F12",       hl.dsp.exec_cmd("guake"))
--- UWAGA: SUPER+L jest też przypisane niżej do focus w prawo — tak było w starym configu,
--- odpalają się oba (najpierw blokada, potem focus).
-hl.bind(mod .. " + L",      hl.dsp.exec_cmd("hyprlock"))
+-- hl.bind(mod .. " + L",   hl.dsp.exec_cmd("hyprlock"))  -- wyłączone (kolidowało z focusem w prawo)
+hl.bind(mod .. " + F",           hl.dsp.window.float({ action = "toggle" }))   -- togglefloating
+hl.bind(mod .. " + SHIFT + F",   hl.dsp.window.float({ action = "disable" }))  -- settiled
 
 -- focus (strzałki + vim)
 local dirs = {
@@ -215,9 +247,9 @@ hl.bind("CTRL + SUPER + ALT + right", hl.dsp.window.move({ monitor = "+1" }))
 hl.bind("CTRL + SUPER + ALT + H",     hl.dsp.window.move({ monitor = "-1" }))
 hl.bind("CTRL + SUPER + ALT + L",     hl.dsp.window.move({ monitor = "+1" }))
 
--- tylko w trybie intel: kursor/focus między monitorami
+-- tylko w trybach z focus_monitor_binds (intel): focus między monitorami
 -- (tak jak w starym configu te bindy dokładają się do powyższych)
-if not NVIDIA then
+if MODE.focus_monitor_binds then
     hl.bind("CTRL + SUPER + ALT + left",  hl.dsp.focus({ monitor = "-1" }))
     hl.bind("CTRL + SUPER + ALT + right", hl.dsp.focus({ monitor = "+1" }))
 end
